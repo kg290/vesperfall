@@ -1,33 +1,41 @@
-# Vesperfall — The Unrung Bell
+# Echoes of Merevale
 
-Vey, a cicada courier, arrives in a city where the warning bell has begun stealing voices. Speak to Iona in Ashbell Ward. The western kilns and upper choir are open from the start. Each holds a lost tone and a shortcut home.
+A short third-person Three.js adventure. A bell has fallen silent, and the ferry keeper’s daughter is trying to find her way home through the fog. Talk to Orin in the south meadow. The watermill and the forest shrine can be solved in either order. Their echoes bring the north bell back to life.
 
 ## Play
 
-Open `index.html` directly, or run `python -m http.server 4175 --bind 127.0.0.1` from this folder and open [the game](http://127.0.0.1:4175). The game uses HTML Canvas and Web Audio. All illustrations, fonts and game code load locally.
+From this directory, start a static web server, then open [the game](http://127.0.0.1:4175/).
 
-| Action | Input |
+```sh
+python -m http.server 4175 --bind 127.0.0.1
+```
+
+Use a browser with WebGL 2. Three.js r187, the character models, terrain textures and other runtime assets are served locally. The main story is designed to fit within five minutes. You can continue roaming after the ending.
+
+| Action | Control |
 | --- | --- |
-| Move and aim | A/D or ←/→ to move. W/S or ↑/↓ to aim. |
-| Jump and dash | Space to jump. Hold for more height. Shift to dash. |
-| Slash | J. Aim up for an upstroke or down in midair for a diagonal strike. A successful downstrike rebounds. |
-| Mend or Pulse | Q to mend while standing still. K to release a damaging ring. Each uses three resonance. Land blade hits to replenish it. |
-| Talk, inspect or travel | E. Press again to advance dialogue. |
-| Echo Pin | F after earning it. Rest at the vigil bench to reload. |
-| Map, journal and pause | M for the map, Tab from the game canvas for the journal, Esc to close a panel or pause. |
+| Walk / sprint | WASD or arrows / hold Shift |
+| Look / zoom | Drag the scenery or hold Q or Z / scroll |
+| Center camera behind the traveler | R |
+| Jump / roll | X / Space |
+| Talk or use a landmark | E |
+| Ocarina / notes | O / 1, 2, 3 |
+| World map / pause | M / Esc |
 
-On a touchscreen, hold a direction while tapping a second control to jump or aim a slash. Tap the interaction prompt to speak or enter a doorway. Conversations and the map suspend combat. The vigil bench records a checkpoint for the current play session.
+Touch controls include a movement stick, drag camera, jump, roll, and tap-to-interact. The pause menu has a lower graphics setting. The ferry quest is saved in this browser after each discovery. **Start over** resets that quest.
 
-## Chapter and design
+## Inside the valley
 
-Seven connected rooms make up one short chapter. The two district routes work in either order. Orris’s missing tally is an optional errand with a combat-tool reward. The main story ends when Vey reaches the refuge and rings its bell.
+The castle gate, volcanic spring, sandstone market, ranch, stone bridge and forest passage share a continuous 3D terrain. Buildings, trees and riverbanks affect where the character can walk. Hot rock drains hearts, and the fairy returns the traveler to the meadow when the last heart is lost.
 
-The [design and research notes](RESEARCH.md) trace the reference material through to the level layout, combat economy, art and sound.
+The traveler is the supplied `Adult_Link_Hero_of_Time.blend`, exported as a rigged GLB. Source and character credits are in [the character notes](assets/characters/CREDITS.md). The art direction and gameplay references are recorded in [the research notes](RESEARCH.md).
 
 ## Verification
 
-Run `node engine.test.mjs` to check both routes, combat, the optional quest, checkpoint recovery and the ending. With a local web server, Chrome and Playwright available to Node, run `node tests/playthrough.cjs http://127.0.0.1:4175` to repeat the keyboard playthrough in a browser. The browser driver supplies animation timestamps to accelerate the run and reads game state for observations.
+Serve the game as above. A Node environment with Playwright and a Chrome browser can run the keyboard playthrough.
 
-## Vercel
+```sh
+node tests/playthrough.cjs http://127.0.0.1:4175/
+```
 
-Import the folder as a static project, choose **Other** as the framework, leave the build command empty and serve the root directory. The project has no install step or runtime service. [Vercel build configuration](https://vercel.com/docs/builds/configure-a-build)
+Set `ARTIFACT_DIR` to choose where screenshots are written.

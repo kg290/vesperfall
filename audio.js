@@ -1,123 +1,177 @@
-(() => {
-  'use strict';
-  const phrases = {
-    ward: [293.66, 440, 392, 349.23, 329.63, 0, 293.66, 0],
-    kiln: [146.83, 0, 220, 155.56, 0, 196, 0, 174.61],
-    foundry: [130.81, 196, 0, 207.65, 146.83, 0, 155.56, 0],
-    wires: [392, 0, 523.25, 440, 0, 349.23, 0, 293.66],
-    loft: [523.25, 0, 493.88, 392, 440, 349.23, 0, 0],
-    belfry: [146.83, 155.56, 220, 0, 146.83, 233.08, 0, 196],
-    shelter: [349.23, 440, 523.25, 587.33, 523.25, 440, 349.23, 0],
-  };
-  const accents = {
-    jump: [280, 400, 0.085],
-    dash: [660, 92, 0.12],
-    swing: [460, 90, 0.08],
-    hit: [215, 49, 0.13],
-    guard: [655, 255, 0.15],
-    hurt: [190, 62, 0.21],
-    fall: [250, 61, 0.25],
-    land: [72, 34, 0.065],
-    tool: [880, 420, 0.12],
-    pinHit: [1150, 690, 0.18],
-    enemyDeath: [260, 61, 0.24],
-    pulse: [540, 110, 0.36],
-    bounce: [277, 554, 0.14],
-  };
-  const bells = {
-    wish: [392, 440],
-    tally: [440, 523],
-    toolUnlock: [330, 440, 660],
-    mend: [349, 440, 523],
-    heal: [392, 494],
-    checkpoint: [294, 440, 587],
-    tone: [349, 523, 698],
-    unlock: [294, 392, 494, 587],
-    win: [294, 349, 440, 523, 698],
-    death: [294, 233, 147],
-    boss: [147, 139],
-    talk: [392],
-    room: [220],
-    start: [294, 440],
-    rest: [294, 392, 523],
-  };
+// Four locations share a pentatonic palette, with a different register, pace and instrument in each.
+const places = {
+  valley: { root: 50, phrase: [62, 69, null, 66, 64, null, 69, 66], beat: 0.98, sound: 'wind' },
+  grove: { root: 47, phrase: [66, null, 69, 71, 64, 66, null, 62], beat: 1.14, sound: 'string' },
+  workshop: { root: 54, phrase: [66, 73, null, 69, 71, null, 66, 64], beat: 0.82, sound: 'bell' },
+  market: { root: 57, phrase: [69, 71, 76, null, 73, 69, null, 64], beat: 0.74, sound: 'string' },
+};
+const keepsakeNotes = [69, 64, 71, 74];
 
-  window.VesperAudio = class VesperAudio {
-    constructor() {
-      this.enabled = true;
-      try {
-        this.enabled = localStorage.getItem('vesperfall-sound') !== 'off';
-      } catch {}
-      this.next = 0;
-      this.beat = 0;
+export function createSoundscape() {
+  let context,
+    master,
+    timer,
+    enabled = false,
+    disposed = false;
+  let scene = 'valley',
+    beat = 0,
+    generation = 0;
+  const voices = new Set();
+
+  function oscillator(frequency, at, duration, volume, type, attack) {
+    const source = context.createOscillator(),
+      envelope = context.createGain();
+    source.type = type;
+    source.frequency.setValueAtTime(frequency, at);
+    envelope.gain.setValueAtTime(0.0001, at);
+    envelope.gain.exponentialRampToValueAtTime(volume, at + attack);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    source.connect(envelope).connect(master);
+    voices.add(source);
+    source.onended = () => {
+      voices.delete(source);
+      source.disconnect();
+      envelope.disconnect();
+    };
+    source.start(at);
+    source.stop(at + duration + 0.02);
+  }
+
+  function note(midi, at, sound, length, volume) {
+    const hz = 440 * 2 ** ((midi - 69) / 12);
+    const wind = sound === 'wind',
+      bell = sound === 'bell';
+    oscillator(hz, at, length, volume, wind || bell ? 'sine' : 'triangle', wind ? 0.16 : 0.015);
+    oscillator(
+      hz * (bell ? 2.01 : 2),
+      at,
+      length * (wind ? 0.87 : 0.4),
+      volume * (bell ? 0.27 : 0.12),
+      'sine',
+      wind ? 0.19 : 0.009,
+    );
+  }
+
+  function cancelBeat() {
+    window.clearTimeout(timer);
+    timer = undefined;
+  }
+
+  function quiet() {
+    generation++;
+    cancelBeat();
+    for (const voice of voices) {
+      voice.stop();
+      voice.onended();
+      voice.onended = null;
     }
-    unlock() {
-      if (!this.enabled) return;
-      try {
-        if (!this.context) {
-          const Audio = window.AudioContext || window.webkitAudioContext;
-          if (!Audio) return;
-          this.context = new Audio();
-          this.master = this.context.createGain();
-          this.master.gain.value = 0.75;
-          this.master.connect(this.context.destination);
-        }
-        if (this.context.state === 'suspended') this.context.resume().catch(() => {});
-      } catch {}
-    }
-    toggle() {
-      this.enabled = !this.enabled;
-      try {
-        localStorage.setItem('vesperfall-sound', this.enabled ? 'on' : 'off');
-      } catch {}
-      if (this.enabled) this.unlock();
-      else if (this.context) this.context.suspend().catch(() => {});
-    }
-    voice(frequency, endFrequency, length, volume, shape, delay = 0) {
-      if (!this.enabled || this.context?.state !== 'running') return;
-      const c = this.context,
-        start = c.currentTime + delay;
-      const osc = c.createOscillator(),
-        gain = c.createGain();
-      osc.type = shape;
-      osc.frequency.setValueAtTime(frequency, start);
-      osc.frequency.exponentialRampToValueAtTime(endFrequency, start + length);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(volume, start + 0.009);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-      osc.connect(gain).connect(this.master);
-      osc.start(start);
-      osc.stop(start + length + 0.01);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-      };
-    }
-    bell(note, volume, length, delay = 0) {
-      this.voice(note, note * 0.999, length, volume, 'sine', delay);
-      this.voice(note * 2.71, note * 2.7, length * 0.42, volume * 0.21, 'sine', delay);
-    }
-    event(name) {
-      const a = accents[name];
-      if (a) this.voice(...a, name === 'hit' ? 0.095 : 0.061, 'triangle');
-      if (bells[name])
-        bells[name].forEach((n, i) => this.bell(n, name === 'talk' ? 0.026 : 0.075, 0.68, i * 0.12));
-    }
-    music(game) {
-      if (!this.enabled || this.context?.state !== 'running' || game.mode !== 'playing') return;
-      const now = this.context.currentTime;
-      if (this.room !== game.room) {
-        this.room = game.room;
-        this.beat = 0;
-        this.next = now + 0.4;
+    voices.clear();
+  }
+
+  function playable() {
+    return enabled && !disposed && !document.hidden && context && context.state !== 'closed';
+  }
+
+  function playBeat() {
+    cancelBeat();
+    if (!playable() || context.state !== 'running') return;
+    const place = places[scene],
+      i = beat % place.phrase.length,
+      at = context.currentTime + 0.025;
+    const pitch = place.phrase[i];
+    if (pitch !== null) note(pitch, at, place.sound, scene === 'market' ? 0.87 : 1.42, 0.065);
+    if (i === 0 || i === 4) note(place.root + (i === 4 ? 7 : 0), at, 'wind', 2.15, 0.032);
+    beat++;
+    const spacing = place.beat * (scene === 'market' ? (i % 2 ? 0.85 : 1.15) : 1);
+    timer = window.setTimeout(playBeat, spacing * 1000);
+  }
+
+  function wake() {
+    if (!playable()) return;
+    const ticket = ++generation;
+    // Queue resume even if a just-requested suspend has not changed state yet.
+    context
+      .resume()
+      .then(() => {
+        if (ticket === generation && playable() && timer === undefined) playBeat();
+      })
+      .catch(() => {});
+  }
+
+  function sleep() {
+    quiet();
+    if (context && context.state !== 'closed') context.suspend().catch(() => {});
+  }
+
+  function travel(id) {
+    if (disposed || !Object.hasOwn(places, id) || scene === id) return;
+    scene = id;
+    beat = 0;
+    if (playable() && context.state === 'running') playBeat();
+  }
+
+  function visibility() {
+    if (document.hidden) sleep();
+    else if (enabled) wake();
+  }
+  document.addEventListener('visibilitychange', visibility);
+
+  return {
+    start(id = scene) {
+      if (disposed) return false;
+      if (enabled) {
+        travel(id);
+        return true;
       }
-      if (now < this.next) return;
-      const phrase = phrases[this.room] || phrases.ward;
-      const note = phrase[this.beat % phrase.length];
-      if (note) this.bell(note, game.dialogue ? 0.01 : 0.018, 1.35);
-      if (this.beat % 4 === 0) this.voice(phrase[0] / 2, phrase[0] / 2, 2.35, 0.021, 'sine');
-      this.beat++;
-      this.next = now + (game.bossActive ? 0.56 : 1.23);
-    }
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return false;
+      try {
+        if (!context) {
+          context = new Audio();
+          master = context.createGain();
+          master.gain.value = 0.64;
+          master.connect(context.destination);
+        }
+      } catch {
+        return false;
+      }
+      if (Object.hasOwn(places, id)) scene = id;
+      enabled = true;
+      beat = 0;
+      wake();
+      return true;
+    },
+    stop() {
+      enabled = false;
+      sleep();
+    },
+    travel,
+    flute(index) {
+      const pitch = [67, 71, 74][index];
+      if (playable() && pitch) note(pitch, context.currentTime + 0.015, 'wind', 0.82, 0.26);
+    },
+    chime(index) {
+      if (!playable() || !Number.isInteger(index) || index < 0 || index >= keepsakeNotes.length) return;
+      note(keepsakeNotes[index], context.currentTime + 0.015, 'bell', 1.1, 0.14);
+    },
+    melody() {
+      if (!playable()) return;
+      quiet();
+      const at = context.currentTime + 0.02;
+      const offsets = [0, 0.48, 0.8, 1.46];
+      keepsakeNotes.forEach((pitch, i) => note(pitch, at + offsets[i], 'bell', i === 3 ? 2.2 : 1.16, 0.15));
+      note(50, at + offsets[3], 'wind', 2.25, 0.055);
+      cancelBeat();
+      timer = window.setTimeout(playBeat, 3700);
+    },
+    destroy() {
+      if (disposed) return;
+      disposed = true;
+      enabled = false;
+      quiet();
+      document.removeEventListener('visibilitychange', visibility);
+      master?.disconnect();
+      if (context && context.state !== 'closed') context.close().catch(() => {});
+    },
   };
-})();
+}

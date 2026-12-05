@@ -1,7 +1,8 @@
 tests/
-engine.test.mjs
 README.md
 RESEARCH.md
+*.blend
+*.blend1
 assets/mosswake.webp
 assets/thornling.png
 assets/healing-cap.png
